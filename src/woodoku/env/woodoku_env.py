@@ -52,8 +52,6 @@ class WoodokuEnv(gym.Env):
         self._board: BoardArray = empty_board()
         self._pieces: list[PieceID] = []
         self._active: np.ndarray = np.zeros(N_SLOTS, dtype=np.uint8)
-        self._step_in_turn: int = 0
-        self._steps_survived: int = 0
 
     # -- gym API ---------------------------------------------------------------
 
@@ -63,12 +61,12 @@ class WoodokuEnv(gym.Env):
         super().reset(seed=seed)
         self._gen.reset(seed)
         self._board = empty_board()
-        self._step_in_turn = 0
-        self._steps_survived = 0
         self._draw_new_trio()
         return self._obs(), self._info()
 
     def step(self, action: int) -> tuple[dict, float, bool, bool, dict]:
+        # Недопустимые действия (заглушённый слот / незаконное размещение) завершают эпизод.
+        # При правильной маскировке это не должно происходить; ветка защищает от немаскированных агентов.
         slot, row, col = decode(int(action))
 
         if not self._active[slot]:
@@ -82,7 +80,6 @@ class WoodokuEnv(gym.Env):
         self._board = new_board
         self._active[slot] = 0
 
-        self._step_in_turn += 1
         if not self._active.any():
             self._draw_new_trio()
 
@@ -91,14 +88,10 @@ class WoodokuEnv(gym.Env):
         )
         terminated = is_terminal(self._board, active_pieces)
 
-        if terminated:
-            reward = -10.0
-        elif self._step_in_turn == 3:
-            reward = 1.0
-            self._steps_survived += 1
-            self._step_in_turn = 0
-        else:
-            reward = 0.0
+        # Плотный reward: +1 за каждое успешное размещение, 0 при game over.
+        # Специально убран -10 за смерть и бонусы за очистки — value function
+        # не обучалась при разреженном сигнале (explained_variance < 0.09 за 1M шагов).
+        reward = 0.0 if terminated else 1.0
 
         return self._obs(), reward, terminated, False, self._info()
 
@@ -115,7 +108,7 @@ class WoodokuEnv(gym.Env):
     # -- masking (consumed by sb3-contrib MaskablePPO) -------------------------
 
     def action_masks(self) -> np.ndarray:
-        """Bool array of shape (243,)."""
+        """Bool-маска (243,): True — действие легально. Раскладка: slot*81 + row*9 + col."""
         m = np.zeros(ACTION_SPACE_SIZE, dtype=bool)
         for slot in range(N_SLOTS):
             if not self._active[slot]:
@@ -148,6 +141,5 @@ class WoodokuEnv(gym.Env):
         return {
             "pieces": tuple(self._pieces),
             "active": self._active.copy(),
-            "steps_survived": self._steps_survived,
             **extra,
         }

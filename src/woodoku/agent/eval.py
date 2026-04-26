@@ -1,4 +1,3 @@
-"""Evaluate a trained agent; metric is steps_survived (completed trios)."""
 from __future__ import annotations
 import numpy as np
 from sb3_contrib import MaskablePPO
@@ -16,13 +15,15 @@ def evaluate(model_path: str, n_episodes: int = 50) -> dict:
             lambda e: e.unwrapped.action_masks(),
         )
         obs, _ = env.reset()
+        total_steps = 0
         while True:
             mask = env.unwrapped.action_masks()
             action, _ = model.predict(obs, action_masks=mask, deterministic=True)
-            obs, _, term, trunc, info = env.step(int(action))
+            obs, _, term, trunc, _ = env.step(int(action))
+            total_steps += 1
             if term or trunc:
-                steps_list.append(info.get("steps_survived", 0))
                 break
+        steps_list.append(total_steps)
     return {
         "mean_steps": float(np.mean(steps_list)),
         "std_steps":  float(np.std(steps_list)),

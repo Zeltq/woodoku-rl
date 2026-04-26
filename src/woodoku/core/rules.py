@@ -12,8 +12,27 @@ Conventions:
 """
 from __future__ import annotations
 import numpy as np
+from numba import njit
 from .shapes import SHAPE_GRIDS, SHAPE_SIZES
 from .types import BoardArray, PieceID, BOARD_SIZE
+
+
+@njit(cache=True)
+def _legal_mask_kernel(board: np.ndarray, grid: np.ndarray, h: int, w: int) -> np.ndarray:
+    """JIT-ядро: чистые циклы без Python-overhead. cache=True — компилируется один раз."""
+    mask = np.zeros((9, 9), dtype=np.bool_)
+    for r in range(9 - h + 1):
+        for c in range(9 - w + 1):
+            legal = True
+            for dr in range(h):
+                for dc in range(w):
+                    if grid[dr, dc] and board[r + dr, c + dc]:
+                        legal = False
+                        break
+                if not legal:
+                    break
+            mask[r, c] = legal
+    return mask
 
 
 def is_legal_move(board: BoardArray, shape_id: PieceID, row: int, col: int) -> bool:
@@ -27,29 +46,19 @@ def is_legal_move(board: BoardArray, shape_id: PieceID, row: int, col: int) -> b
 
 
 def get_legal_moves_mask(board: BoardArray, shape_id: PieceID) -> np.ndarray:
-    """
-    Return a (9, 9) bool mask: True at (r, c) iff `shape_id` can be placed
-    with top-left there. Cells where shape would overflow the board are False.
-    """
+    """Return a (9, 9) bool mask: True at (r, c) iff `shape_id` can be placed with top-left there."""
     h, w = SHAPE_SIZES[shape_id]
-    mask = np.zeros((BOARD_SIZE, BOARD_SIZE), dtype=bool)
     if h > BOARD_SIZE or w > BOARD_SIZE:
-        return mask
-    grid = SHAPE_GRIDS[shape_id].astype(bool)
-    for r in range(BOARD_SIZE - h + 1):
-        for c in range(BOARD_SIZE - w + 1):
-            region = board[r:r + h, c:c + w]
-            if not np.any(grid & (region == 1)):
-                mask[r, c] = True
-    return mask
+        return np.zeros((BOARD_SIZE, BOARD_SIZE), dtype=bool)
+    grid = SHAPE_GRIDS[shape_id].astype(np.bool_)
+    return _legal_mask_kernel(board.astype(np.bool_), grid, h, w)
 
 
 def _check_and_clear(board: BoardArray) -> tuple[BoardArray, int]:
     """
-    Apply Woodoku clear rules: any full row, full column, or full 3×3 box
-    is cleared. Cleared cells are zeroed simultaneously (not cascaded).
-
-    Returns (new_board, n_cleared_cells).
+    Применяет правила очистки Woodoku: полные строки, столбцы и блоки 3×3 обнуляются
+    одновременно за один проход (не каскадно — это правило игры, не упрощение).
+    Возвращает (new_board, количество_очищенных_клеток).
     """
     to_clear = np.zeros_like(board, dtype=bool)
 

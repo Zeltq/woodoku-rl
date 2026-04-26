@@ -8,7 +8,7 @@ from woodoku.agent.eval import evaluate
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--total-timesteps", type=int, default=2_000_000)
-    ap.add_argument("--n-envs", type=int, default=16)
+    ap.add_argument("--n-envs", type=int, default=32)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--eval-episodes", type=int, default=50)
     ap.add_argument("--log-dir", default=None)

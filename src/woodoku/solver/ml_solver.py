@@ -34,12 +34,12 @@ class MLSolver:
         board_arr = np.array(board, dtype=np.uint8)
         p0, p1, p2 = piece_ids[0], piece_ids[1], piece_ids[2]
 
-        # UniformGenerator is used so _draw_new_trio() never exhausts after step 3.
-        # The actual pieces are overridden below.
+        # UniformGenerator нужен только чтобы _draw_new_trio() не упал после 3-го шага.
+        # Реальное состояние доски и фигур подменяется прямо через атрибуты ниже —
+        # это намеренный workaround: env не имеет публичного метода загрузки состояния.
         env = WoodokuEnv(piece_generator=UniformGenerator())
         env.reset()
 
-        # Overwrite the env state with the real board from screen.
         env._board = board_arr.copy()
         env._pieces = [p0, p1, p2]
         env._active = np.ones(3, dtype=np.uint8)
